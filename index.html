@@ -29,63 +29,40 @@
       position: fixed;
       bottom: 20px;
       right: 20px;
-      width: 240px;
-      opacity: 0.85;
       z-index: 10;
       border-radius: 30px;
-      background: rgba(0,20,30,0.7);
-      backdrop-filter: blur(4px);
-      padding: 6px 12px;
-      border: 1px solid rgba(0,212,255,0.3);
-      color: #aaf;
+      background: rgba(0, 20, 30, 0.78);
+      backdrop-filter: blur(6px);
+      padding: 8px 14px;
+      border: 1px solid rgba(0, 212, 255, 0.35);
+      color: #cceeff;
       font-size: 12px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       transition: 0.3s;
     }
     #bg-music:hover {
-      opacity: 1;
-      background: rgba(0,30,40,0.9);
+      background: rgba(0, 35, 50, 0.92);
     }
-    #bg-music audio {
-      width: 100%;
-      height: 28px;
+    #toggle-music-btn {
+      background: rgba(0, 212, 255, 0.18);
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      color: #e6fbff;
       border-radius: 20px;
-    }
-    #bg-music span {
-      white-space: nowrap;
-      font-weight: 300;
-      letter-spacing: 1px;
-    }
-    #music-status {
-      position: fixed;
-      bottom: 62px;
-      right: 20px;
-      z-index: 10;
+      padding: 4px 10px;
       font-size: 11px;
-      color: rgba(255, 160, 160, 0.9);
-      background: rgba(30, 10, 15, 0.75);
-      padding: 5px 10px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 100, 100, 0.3);
-      display: none;
-      max-width: 260px;
+      cursor: pointer;
+    }
+    #toggle-music-btn:hover {
+      background: rgba(0, 212, 255, 0.3);
     }
     @media (max-width: 600px) {
       #bg-music {
-        width: 210px;
         bottom: 12px;
         right: 12px;
-        padding: 4px 10px;
-      }
-      #bg-music span {
-        font-size: 10px;
-      }
-      #music-status {
-        bottom: 52px;
-        right: 12px;
-        font-size: 10px;
+        padding: 6px 10px;
+        font-size: 11px;
       }
     }
     #click-overlay {
@@ -95,12 +72,12 @@
       width: 100%;
       height: 100%;
       z-index: 20;
-      background: rgba(5,5,8,0.35);
+      background: rgba(5, 5, 8, 0.35);
       display: flex;
       justify-content: center;
       align-items: center;
       cursor: pointer;
-      color: rgba(200,230,255,0.85);
+      color: rgba(200, 230, 255, 0.9);
       font-size: 20px;
       letter-spacing: 2px;
       backdrop-filter: blur(3px);
@@ -116,12 +93,12 @@
       pointer-events: none;
     }
     #click-overlay span.btn-box {
-      background: rgba(0,20,30,0.65);
+      background: rgba(0, 20, 30, 0.72);
       padding: 18px 30px;
       border-radius: 60px;
-      border: 1px solid rgba(0,212,255,0.35);
+      border: 1px solid rgba(0, 212, 255, 0.4);
       backdrop-filter: blur(4px);
-      box-shadow: 0 0 40px rgba(0,180,255,0.15);
+      box-shadow: 0 0 40px rgba(0, 180, 255, 0.2);
       display: inline-flex;
       align-items: center;
     }
@@ -135,14 +112,9 @@
 
   <canvas id="heartCanvas"></canvas>
 
-  <div id="music-status">Не вдалося завантажити angel.mp3. Перевір, чи файл є в репозиторії поруч із HTML.</div>
-
   <div id="bg-music">
-    <span>🎵 Angel</span>
-    <audio id="audioPlayer" controls loop playsinline preload="metadata">
-      <source src="./angel.mp3" type="audio/mpeg">
-      Ваш браузер не підтримує аудіо.
-    </audio>
+    <span>🎵 Мелодія (вбудована)</span>
+    <button id="toggle-music-btn" type="button">Пауза</button>
   </div>
 
   <div id="click-overlay">
@@ -262,7 +234,7 @@
         ctx.fillStyle = `rgba(230, 250, 255, ${centerAlpha})`;
         ctx.shadowColor = 'rgba(0, 220, 255, 0.9)';
         ctx.shadowBlur = isMobile() ? 10 : 25;
-        ctx.fillText('I Love You Даша', width / 2, height / 2);
+        ctx.fillText('I Love You 💗', width / 2, height / 2);
         ctx.restore();
       }
     }
@@ -285,31 +257,112 @@
     init();
     animate();
 
-    // ---------- ЗАПУСК МУЗИКИ ----------
-    const audio = document.getElementById('audioPlayer');
+    // ---------- ВБУДОВАНА МУЗИКА (Web Audio API — без файлів) ----------
     const overlay = document.getElementById('click-overlay');
-    const musicStatus = document.getElementById('music-status');
+    const toggleBtn = document.getElementById('toggle-music-btn');
 
-    audio.addEventListener('error', () => {
-      musicStatus.style.display = 'block';
-    });
+    let audioCtx = null;
+    let isPlaying = false;
+    let stepTimer = null;
+    let noteIndex = 0;
 
-    audio.addEventListener('canplay', () => {
-      musicStatus.style.display = 'none';
-    });
+    // М'яка лірична послідовність нот (Hz) у C major / A minor
+    const notes = [
+      261.63, 329.63, 392.00, 493.88, // Cmaj7
+      220.00, 261.63, 329.63, 392.00, // Am7
+      174.61, 220.00, 261.63, 349.23, // Fmaj7
+      196.00, 246.94, 293.66, 392.00  // G6
+    ];
+
+    function playSoftNote(freq, duration = 1.1) {
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const filter = audioCtx.createBiquadFilter();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(900, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.06, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + duration + 0.05);
+    }
 
     function startMusic() {
       overlay.classList.add('hidden');
-      if (audio.paused) {
-        audio.play().catch(() => {
-          if (audio.error) {
-            musicStatus.style.display = 'block';
-          }
-        });
+
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+
+      if (!isPlaying) {
+        isPlaying = true;
+        toggleBtn.textContent = 'Пауза';
+        playSoftNote(notes[noteIndex % notes.length], 1.2);
+        noteIndex++;
+
+        clearInterval(stepTimer);
+        stepTimer = setInterval(() => {
+          if (!isPlaying) return;
+          playSoftNote(notes[noteIndex % notes.length], 1.2);
+          noteIndex++;
+        }, 650);
       }
     }
 
+    function pauseMusic() {
+      isPlaying = false;
+      clearInterval(stepTimer);
+      toggleBtn.textContent = 'Грати';
+    }
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isPlaying) {
+        pauseMusic();
+      } else {
+        startMusic();
+      }
+    });
+
+    // Спроба автоматичного старту при завантаженні (спрацює там, де браузер дозволяє)
+    window.addEventListener('load', () => {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        const testCtx = new AudioContextClass();
+        if (testCtx.state === 'running') {
+          audioCtx = testCtx;
+          startMusic();
+        } else {
+          testCtx.close();
+        }
+      } catch (_) {}
+    });
+
+    // Запуск при першому кліку, дотику або натисканні клавіші
     overlay.addEventListener('click', startMusic);
+    document.addEventListener('pointerdown', () => {
+      if (!isPlaying && !overlay.classList.contains('hidden')) {
+        startMusic();
+      }
+    }, { once: true });
     document.addEventListener('keydown', startMusic, { once: true });
   </script>
 </body>
