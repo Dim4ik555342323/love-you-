@@ -29,40 +29,63 @@
       position: fixed;
       bottom: 20px;
       right: 20px;
+      width: 250px;
+      opacity: 0.9;
       z-index: 10;
       border-radius: 30px;
       background: rgba(0, 20, 30, 0.78);
       backdrop-filter: blur(6px);
-      padding: 8px 14px;
+      padding: 6px 12px;
       border: 1px solid rgba(0, 212, 255, 0.35);
       color: #cceeff;
       font-size: 12px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       transition: 0.3s;
     }
     #bg-music:hover {
+      opacity: 1;
       background: rgba(0, 35, 50, 0.92);
     }
-    #toggle-music-btn {
-      background: rgba(0, 212, 255, 0.18);
-      border: 1px solid rgba(0, 212, 255, 0.45);
-      color: #e6fbff;
+    #bg-music audio {
+      width: 100%;
+      height: 28px;
       border-radius: 20px;
-      padding: 4px 10px;
-      font-size: 11px;
-      cursor: pointer;
     }
-    #toggle-music-btn:hover {
-      background: rgba(0, 212, 255, 0.3);
+    #bg-music span {
+      white-space: nowrap;
+      font-weight: 300;
+      letter-spacing: 1px;
+    }
+    #music-status {
+      position: fixed;
+      bottom: 62px;
+      right: 20px;
+      z-index: 10;
+      font-size: 11px;
+      color: rgba(255, 160, 160, 0.95);
+      background: rgba(30, 10, 15, 0.85);
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 100, 100, 0.35);
+      display: none;
+      max-width: 270px;
     }
     @media (max-width: 600px) {
       #bg-music {
+        width: 215px;
         bottom: 12px;
         right: 12px;
-        padding: 6px 10px;
-        font-size: 11px;
+        padding: 4px 10px;
+      }
+      #bg-music span {
+        font-size: 10px;
+      }
+      #music-status {
+        bottom: 52px;
+        right: 12px;
+        font-size: 10px;
       }
     }
     #click-overlay {
@@ -112,9 +135,15 @@
 
   <canvas id="heartCanvas"></canvas>
 
+  <div id="music-status">Не вдалося завантажити Angel.mp3. Перевір, чи файл лежить поруч із HTML або вкажи пряме посилання на нього.</div>
+
   <div id="bg-music">
-    <span>🎵 Мелодія (вбудована)</span>
-    <button id="toggle-music-btn" type="button">Пауза</button>
+    <span>🎵 Angel</span>
+    <audio id="audioPlayer" controls loop playsinline preload="auto">
+      <!-- Заміни ./Angel.mp3 на прямий URL, якщо файл лежить не в папці з HTML -->
+      <source src="./Angel.mp3" type="audio/mpeg">
+      Ваш браузер не підтримує аудіо.
+    </audio>
   </div>
 
   <div id="click-overlay">
@@ -234,7 +263,7 @@
         ctx.fillStyle = `rgba(230, 250, 255, ${centerAlpha})`;
         ctx.shadowColor = 'rgba(0, 220, 255, 0.9)';
         ctx.shadowBlur = isMobile() ? 10 : 25;
-        ctx.fillText('I Love You 💗', width / 2, height / 2);
+        ctx.fillText('I Love You Даша', width / 2, height / 2);
         ctx.restore();
       }
     }
@@ -257,109 +286,42 @@
     init();
     animate();
 
-    // ---------- ВБУДОВАНА МУЗИКА (Web Audio API — без файлів) ----------
+    // ---------- ЗАПУСК МУЗИКИ ----------
+    const audio = document.getElementById('audioPlayer');
     const overlay = document.getElementById('click-overlay');
-    const toggleBtn = document.getElementById('toggle-music-btn');
+    const musicStatus = document.getElementById('music-status');
 
-    let audioCtx = null;
-    let isPlaying = false;
-    let stepTimer = null;
-    let noteIndex = 0;
+    audio.addEventListener('error', () => {
+      musicStatus.style.display = 'block';
+    });
 
-    // М'яка лірична послідовність нот (Hz) у C major / A minor
-    const notes = [
-      261.63, 329.63, 392.00, 493.88, // Cmaj7
-      220.00, 261.63, 329.63, 392.00, // Am7
-      174.61, 220.00, 261.63, 349.23, // Fmaj7
-      196.00, 246.94, 293.66, 392.00  // G6
-    ];
-
-    function playSoftNote(freq, duration = 1.1) {
-      if (!audioCtx) return;
-
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const filter = audioCtx.createBiquadFilter();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(900, now);
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(0.06, now + 0.12);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      osc.start(now);
-      osc.stop(now + duration + 0.05);
-    }
+    audio.addEventListener('canplay', () => {
+      musicStatus.style.display = 'none';
+    });
 
     function startMusic() {
       overlay.classList.add('hidden');
-
-      if (!audioCtx) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioContextClass();
-      }
-
-      if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-      }
-
-      if (!isPlaying) {
-        isPlaying = true;
-        toggleBtn.textContent = 'Пауза';
-        playSoftNote(notes[noteIndex % notes.length], 1.2);
-        noteIndex++;
-
-        clearInterval(stepTimer);
-        stepTimer = setInterval(() => {
-          if (!isPlaying) return;
-          playSoftNote(notes[noteIndex % notes.length], 1.2);
-          noteIndex++;
-        }, 650);
+      if (audio.paused) {
+        audio.play().catch(() => {
+          if (audio.error) {
+            musicStatus.style.display = 'block';
+          }
+        });
       }
     }
 
-    function pauseMusic() {
-      isPlaying = false;
-      clearInterval(stepTimer);
-      toggleBtn.textContent = 'Грати';
-    }
-
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (isPlaying) {
-        pauseMusic();
-      } else {
-        startMusic();
-      }
-    });
-
-    // Спроба автоматичного старту при завантаженні (спрацює там, де браузер дозволяє)
+    // Спроба автозапуску при завантаженні сторінки
     window.addEventListener('load', () => {
-      try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        const testCtx = new AudioContextClass();
-        if (testCtx.state === 'running') {
-          audioCtx = testCtx;
-          startMusic();
-        } else {
-          testCtx.close();
-        }
-      } catch (_) {}
+      audio.play().then(() => {
+        overlay.classList.add('hidden');
+      }).catch(() => {
+        // Браузер чекає першого дотику/кліку — залишаємо оверлей
+      });
     });
 
-    // Запуск при першому кліку, дотику або натисканні клавіші
     overlay.addEventListener('click', startMusic);
     document.addEventListener('pointerdown', () => {
-      if (!isPlaying && !overlay.classList.contains('hidden')) {
+      if (!overlay.classList.contains('hidden')) {
         startMusic();
       }
     }, { once: true });
