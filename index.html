@@ -135,12 +135,12 @@
 
   <canvas id="heartCanvas"></canvas>
 
-  <div id="music-status">Не вдалося завантажити Angel.mp3. Перевір, чи файл лежить поруч із HTML або вкажи пряме посилання на нього.</div>
+  <div id="music-status">Не вдалося завантажити ./Angel.mp3. Перевір, чи файл Angel.mp3 закомічений у тій самій папці, що й цей HTML.</div>
 
   <div id="bg-music">
     <span>🎵 Angel</span>
     <audio id="audioPlayer" controls loop playsinline preload="auto">
-      <!-- Заміни ./Angel.mp3 на прямий URL, якщо файл лежить не в папці з HTML -->
+      <!-- Файл шукається строго в тій самій директорії, з якої відкрито HTML -->
       <source src="./Angel.mp3" type="audio/mpeg">
       Ваш браузер не підтримує аудіо.
     </audio>
@@ -286,10 +286,16 @@
     init();
     animate();
 
-    // ---------- ЗАПУСК МУЗИКИ ----------
+    // ---------- ЗАПУСК МУЗИКИ З ./Angel.mp3 ----------
     const audio = document.getElementById('audioPlayer');
     const overlay = document.getElementById('click-overlay');
     const musicStatus = document.getElementById('music-status');
+
+    // Переконуємося, що шлях веде до ./Angel.mp3 поруч із поточним HTML
+    const localTrackUrl = new URL('./Angel.mp3', window.location.href).href;
+    if (audio.currentSrc !== localTrackUrl) {
+      audio.src = './Angel.mp3';
+    }
 
     audio.addEventListener('error', () => {
       musicStatus.style.display = 'block';
@@ -315,7 +321,7 @@
       audio.play().then(() => {
         overlay.classList.add('hidden');
       }).catch(() => {
-        // Браузер чекає першого дотику/кліку — залишаємо оверлей
+        // Браузер чекає першого дотику/кліку — оверлей залишається видимим
       });
     });
 
